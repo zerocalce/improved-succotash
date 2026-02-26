@@ -1,0 +1,49 @@
+{
+  "name": "PolyCrawl-Service-Copilot",
+  "language": "Go (API/Orchestration) + Python (Browser Automation)",
+  "type": "Distributed Web Service",
+  "description": "A high-performance, polyglot web scraping architecture designed specifically for Single Page Applications (SPAs) like Microsoft Copilot. The system utilizes Go for a high-throughput REST API and job orchestration, communicating via Redis with Python worker nodes running Playwright. This approach ensures robust handling of dynamic JavaScript execution, hydration of React components, and complex DOM traversals required to extract chat history and metadata, while strictly adhering to robot directives and rate limits.",
+  "keyFeatures": [
+    "Headless Browser Rendering: Uses Python + Playwright to handle heavy client-side JavaScript and dynamic DOM updates.",
+    "Distributed Orchestration: Go-based API gateway to manage job queues, concurrency, and system health.",
+    "Smart Rate Limiting: Token bucket algorithm implemented in Redis to respect server load.",
+    "Resiliency Patterns: Automatic retry mechanisms with exponential backoff for network timeouts and 5xx errors.",
+    "Stealth & Compliance: User-agent rotation, header spoofing, and strict parsing of robots.txt directives.",
+    "Structured Extraction: Extracts visible text, HTML hierarchy, and metadata into JSON/CSV with timestamp versioning.",
+    "Deep Link Support: Capable of navigating to specific chat IDs and waiting for network idle states before extraction."
+  ],
+  "performanceRequirements": "The API layer must handle 1000+ concurrent job submission requests with <50ms latency. The crawling workers are IO-bound and limited by the target site's rate limits; however, the system supports horizontal scaling of worker containers to maximize allowable throughput. Processing a dynamic page like Copilot is expected to take 5-15 seconds per page due to rendering overhead.",
+  "testingStrategy": "1. Unit Testing: Go 'testing' package for API logic and Pytest for crawler data parsing functions. 2. Mocking: Use 'responses' (Python) and interface mocking (Go) to simulate network failures and Redis interactions. 3. Integration Testing: Docker Compose environment spinning up the API, Redis, and a mock target server to verify the full pipeline.",
+  "deploymentPlan": "Containerized microservices architecture. 1. 'api-gateway' (Go) container. 2. 'crawler-worker' (Python) container (replicas: N). 3. Redis instance for message brokering. deployed via Kubernetes (Helm charts) or AWS ECS. Logs aggregated via ELK stack or Promenade/Grafana.",
+  "recommendedLibraries": [
+    "Go: Gin (Web Framework)",
+    "Go: go-redis/v9 (Queue Interface)",
+    "Go: temoto/robotstxt (Compliance)",
+    "Python: Playwright (Browser Automation)",
+    "Python: Beautiful Soup 4 (HTML Parsing)",
+    "Python: Tenacity (Retry Logic)",
+    "Python: Pydantic (Data Validation)"
+  ],
+  "architectureOverview": "Client sends POST request to Go API -> API validates, checks robots.txt, and pushes job to Redis List -> Python Worker (consumer) pops job -> Worker initializes Playwright Context -> Navigates to Copilot URL -> Waits for 'networkidle' -> Extracts Data -> Saves to Data Store (S3/Local) -> Notifies completion via Webhook/Log.",
+  "folderStructure": "root/\n├── api-gateway/ (Go)\n│   ├── cmd/\n│   │   └── server/\n│   │       └── main.go\n│   ├── internal/\n│   │   ├── handlers/\n│   │   │   └── crawl_handler.go\n│   │   ├── middleware/\n│   │   │   └── rate_limiter.go\n│   │   └── models/\n│   │       └── job.go\n│   ├── go.mod\n│   └── Dockerfile\n├── crawler-worker/ (Python)\n│   ├── src/\n│   │   ├── core/\n│   │   │   ├── browser.py\n│   │   │   └── extractor.py\n│   │   ├── utils/\n│   │   │   ├── backoff.py\n│   │   │   └── logger.py\n│   │   └── main.py\n│   ├── requirements.txt\n│   └── Dockerfile\n├── shared/\n│   └── config.json\n├── docker-compose.yml\n└── README.md",
+  "codeSnippets": [
+    {
+      "title": "Go API Handler: Job Dispatcher",
+      "language": "Go",
+      "code": "package handlers\n\nimport (\n\t\"context\"\n\t\"encoding/json\"\n\t\"net/http\"\n\t\"time\"\n\t\"github.com/gin-gonic/gin\"\n\t\"github.com/redis/go-redis/v9\"\n)\n\ntype CrawlRequest struct {\n\tURL      string `json:\"url\" binding:\"required,url\"`\n\tPriority int    `json:\"priority\"`\n}\n\nfunc SubmitCrawlJob(rdb *redis.Client) gin.HandlerFunc {\n\treturn func(c *gin.Context) {\n\t\tvar req CrawlRequest\n\t\tif err := c.ShouldBindJSON(&req); err != nil {\n\t\t\tc.JSON(http.StatusBadRequest, gin.H{\"error\": err.Error()})\n\t\t\treturn\n\t\t}\n\n\t\t// Create job payload\n\t\tjobID := \"job_\" + time.Now().Format(\"20060102150405\")\n\t\tpayload, _ := json.Marshal(map[string]interface{}{\n\t\t\t\"id\":  jobID,\n\t\t\t\"url\": req.URL,\n\t\t\t\"ts\":  time.Now().Unix(),\n\t\t})\n\n\t\t// Push to Redis Queue\n\t\tctx := context.Background()\n\t\terr := rdb.RPush(ctx, \"crawl_queue\", payload).Err()\n\t\tif err != nil {\n\t\t\tc.JSON(http.StatusInternalServerError, gin.H{\"error\": \"Failed to queue job\"})\n\t\t\treturn\n\t\t}\n\n\t\tc.JSON(http.StatusAccepted, gin.H{\"message\": \"Job queued\", \"job_id\": jobID})\n\t}\n}",
+      "description": "A Go handler using the Gin framework that validates the incoming URL, serializes the job data, and pushes it to a Redis queue for asynchronous processing by Python workers."
+    },
+    {
+      "title": "Python Worker: Playwright Scraper with Retry Logic",
+      "language": "Python",
+      "code": "import json\nimport asyncio\nfrom playwright.async_api import async_playwright, TimeoutError as PlaywrightTimeout\nfrom tenacity import retry, stop_after_attempt, wait_exponential, retry_if_exception_type\n\n@retry(\n    stop=stop_after_attempt(3),\n    wait=wait_exponential(multiplier=1, min=4, max=10),\n    retry=retry_if_exception_type(PlaywrightTimeout)\n)\nasync def scrape_dynamic_page(url: str, browser_context):\n    page = await browser_context.new_page()\n    try:\n        # Set headers to mimic a real user\n        await page.set_extra_http_headers({\n            \"User-Agent\": \"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36...\",\n            \"Accept-Language\": \"en-US,en;q=0.9\"\n        })\n        \n        # Navigate and wait for network to settle (crucial for SPAs like Copilot)\n        response = await page.goto(url, wait_until=\"networkidle\", timeout=30000)\n        \n        if response.status >= 400:\n            raise Exception(f\"HTTP Error: {response.status}\")\n\n        # Extract data\n        title = await page.title()\n        content = await page.inner_text(\"body\")\n        html_structure = await page.content()\n        \n        return {\n            \"url\": url,\n            \"title\": title,\n            \"text_content_length\": len(content),\n            \"raw_html\": html_structure[:500] + \"...\" # Truncated for snippet\n        }\n    finally:\n        await page.close()\n\nasync def worker_main():\n    async with async_playwright() as p:\n        browser = await p.chromium.launch(headless=True)\n        context = await browser.new_context()\n        # Logic to pop from Redis would go here\n        result = await scrape_dynamic_page(\"https://copilot.microsoft.com/chats/sample\", context)\n        print(json.dumps(result, indent=2))\n        await browser.close()",
+      "description": "Core Python logic using Playwright to render the Dynamic SPA. It includes the 'tenacity' library to implement exponential backoff retries specifically for timeout errors, which are common when scraping heavy React applications."
+    },
+    {
+      "title": "Data Validation Schema",
+      "language": "Python",
+      "code": "from pydantic import BaseModel, HttpUrl, Field, validator\nfrom datetime import datetime\nfrom typing import Optional\n\nclass ScrapedData(BaseModel):\n    url: HttpUrl\n    timestamp: datetime = Field(default_factory=datetime.utcnow)\n    title: str\n    full_text: str\n    html_snapshot: str\n    status_code: int\n\n    @validator('full_text')\n    def text_must_not_be_empty(cls, v):\n        if not v or len(v.strip()) < 50:\n            raise ValueError('Extracted text is too short, possible blocked request or empty render')\n        return v\n\n# Usage Example\ntry:\n    data = ScrapedData(\n        url=\"https://copilot.microsoft.com/chats/xyz\",\n        title=\"Copilot Chat\",\n        full_text=\"Hello, how can I help you today? ...\",\n        html_snapshot=\"<html>...</html>\",\n        status_code=200\n    )\n    print(\"Data is valid and ready for storage\")\nexcept ValueError as e:\n    print(f\"Validation failed: {e}\")",
+      "description": "A Pydantic model to ensure data integrity before storage. It validates that the URL is well-formed and checks that the extracted text meets a minimum length threshold, acting as a safeguard against soft-blocks or failed JavaScript hydration."
+    }
+  ]
+}

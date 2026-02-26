@@ -1,0 +1,56 @@
+Go (API/Orchestration) + Python (Browser Automation)
+Distributed Web Service
+PolyCrawl-Service-Copilot
+A high-performance, polyglot web scraping architecture designed specifically for Single Page Applications (SPAs) like Microsoft Copilot. The system utilizes Go for a high-throughput REST API and job orchestration, communicating via Redis with Python worker nodes running Playwright. This approach ensures robust handling of dynamic JavaScript execution, hydration of React components, and complex DOM traversals required to extract chat history and metadata, while strictly adhering to robot directives and rate limits.
+
+Project Visual
+Overview & Architecture
+Code & Structure
+Key Capabilities
+01
+Headless Browser Rendering: Uses Python + Playwright to handle heavy client-side JavaScript and dynamic DOM updates.
+
+02
+Distributed Orchestration: Go-based API gateway to manage job queues, concurrency, and system health.
+
+03
+Smart Rate Limiting: Token bucket algorithm implemented in Redis to respect server load.
+
+04
+Resiliency Patterns: Automatic retry mechanisms with exponential backoff for network timeouts and 5xx errors.
+
+05
+Stealth & Compliance: User-agent rotation, header spoofing, and strict parsing of robots.txt directives.
+
+06
+Structured Extraction: Extracts visible text, HTML hierarchy, and metadata into JSON/CSV with timestamp versioning.
+
+07
+Deep Link Support: Capable of navigating to specific chat IDs and waiting for network idle states before extraction.
+
+Architecture Overview
+Client sends POST request to Go API -> API validates, checks robots.txt, and pushes job to Redis List -> Python Worker (consumer) pops job -> Worker initializes Playwright Context -> Navigates to Copilot URL -> Waits for 'networkidle' -> Extracts Data -> Saves to Data Store (S3/Local) -> Notifies completion via Webhook/Log.
+
+Performance Strategy
+The API layer must handle 1000+ concurrent job submission requests with <50ms latency. The crawling workers are IO-bound and limited by the target site's rate limits; however, the system supports horizontal scaling of worker containers to maximize allowable throughput. Processing a dynamic page like Copilot is expected to take 5-15 seconds per page due to rendering overhead.
+
+Recommended Stack
+Go: Gin (Web Framework)
+
+Go: go-redis/v9 (Queue Interface)
+
+Go: temoto/robotstxt (Compliance)
+
+Python: Playwright (Browser Automation)
+
+Python: Beautiful Soup 4 (HTML Parsing)
+
+Python: Tenacity (Retry Logic)
+
+Python: Pydantic (Data Validation)
+
+Testing Strategy
+1. Unit Testing: Go 'testing' package for API logic and Pytest for crawler data parsing functions. 2. Mocking: Use 'responses' (Python) and interface mocking (Go) to simulate network failures and Redis interactions. 3. Integration Testing: Docker Compose environment spinning up the API, Redis, and a mock target server to verify the full pipeline.
+
+Deployment Plan
+Containerized microservices architecture. 1. 'api-gateway' (Go) container. 2. 'crawler-worker' (Python) container (replicas: N). 3. Redis instance for message brokering. deployed via Kubernetes (Helm charts) or AWS ECS. Logs aggregated via ELK stack or Promenade/Grafana.

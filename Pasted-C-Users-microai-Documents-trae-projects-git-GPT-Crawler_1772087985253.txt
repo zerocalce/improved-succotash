@@ -1,0 +1,49 @@
+C:\Users\microai\Documents\trae_projects\git
+# GPT-Crawler Lifecycle Build
+Manage the end-to-end process of turning a website into a custom GPT knowledge base.
+
+## Build Phases
+1. **Setup**: Verify npm install and ensure CHROME_PATH is accessible.
+2. **Configure**: Update config.ts with the target url, match pattern, and selector.
+3. **Crawl**: Execute npm run start to begin the Puppeteer-based extraction.
+4. **Post-Process**: Verify the generated output.json exists in the storage folder.
+5. **Report**: Summarize the number of pages crawled and total tokens extracted.
+
+## Standards
+- Use puppeteer-real-browser for sites with high bot-protection.
+- If crawling fails, capture a screenshot for debugging.
+# GPT-Crawler AI Agent Documentation
+
+## Table of Contents
+1. [System Requirements](#system-requirements)
+2. [Installation Procedures](#installation-procedures)
+3. [Architecture Overview](#architecture-overview)
+4. [Capabilities Specification](#capabilities-specification)
+5. [Configuration Parameters](#configuration-parameters)
+6. [API Reference](#api-reference)
+7. [Usage Examples](#usage-examples)
+8. [Operational Guidelines](#operational-guidelines)
+9. [Decision-Making Processes](#decision-making-processes)
+10. [Integration Points](#integration-points)
+11. [Performance Optimization Strategies](#performance-optimization-strategies)
+12. [Troubleshooting Guide](#troubleshooting-guide)
+13. [Security Considerations](#security-considerations)
+
+---
+
+## 1. System Requirements
+
+### Minimum Hardware Specifications
+| Component | Minimum Requirement | Recommended Specification |
+|-----------|-------------------|-------------------------|
+| **CPU** | 2 cores @ 2.0 GHz | 4 cores @ 3.0 GHz |
+| **RAM** | 4 GB | 8 GB |
+| **Storage** | 10 GB free space | 50 GB SSD |
+| **Network** | 10 Mbps stable connection | 100 Mbps broadband |
+
+### Supported Operating Systems
+- **Primary**: Ubuntu 20.04 LTS, Ubuntu 22.04 LTS
+- **Secondary**: macOS 11.0 (Big Sur) or later
+- **Windows**: Windows 10 Pro (Build 19041) or later
+
+### Runtime Environments
